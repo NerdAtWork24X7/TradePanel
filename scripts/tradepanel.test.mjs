@@ -18,6 +18,7 @@ import {
   pluginConfig,
   resolveRef,
   selectExtensions,
+  staleBrokerPlugins,
   venvPython,
 } from "./tradepanel.mjs";
 
@@ -76,6 +77,20 @@ test("the catalog carries the eight ccxt venues", () => {
     assert.deepEqual(manifest.provides, ["broker"]);
     assert.deepEqual(manifest.runtime.args, ["--venue", id]);
     assert.equal(manifest.setup.length > 0, true);
+  }
+});
+
+test("a copied broker plugin is replaced when its version is not the source's", () => {
+  const dir = mkdtempSync(join(tmpdir(), "ot-brokers-"));
+  try {
+    for (const [id, version] of [["binance", "0.1.0"], ["kraken", "0.1.1"]]) {
+      mkdirSync(join(dir, id), { recursive: true });
+      writeFileSync(join(dir, id, "opentrader-plugin.json"), JSON.stringify({ id, version }));
+    }
+    const source = { binance: { version: "0.1.1" }, kraken: { version: "0.1.1" }, okx: { version: "0.1.1" } };
+    assert.deepEqual(staleBrokerPlugins(Object.keys(source), dir, source), ["binance", "okx"]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 });
 

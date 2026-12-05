@@ -1,7 +1,7 @@
 {
   "id": "nse",
   "name": "NSE India stocks",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "publisher": "TradePanel",
   "description": "Market data for stocks listed on the National Stock Exchange of India: symbol search, history and live quotes under NSE: symbols.",
   "api": 2,

@@ -1138,6 +1138,12 @@ function linkVenv(target, venv) {
   }
 }
 
+/** Broker plugins already in the data folder whose manifest version is not the source's: their
+ *  copy is what the app runs, so they must be replaced. Missing ones count as stale too. */
+export function staleBrokerPlugins(ids, pluginsDir, all = manifests()) {
+  return ids.filter((id) => manifestVersion(join(pluginsDir, id, "opentrader-plugin.json")) !== all[id]?.version);
+}
+
 /** Install one broker plugin per venue, off: every venue is a card in the Exchanges tab and the broker picker,
  *  and enabling the one the user trades starts its process. */
 function installBrokerPlugins({ data, config }) {
@@ -1146,16 +1152,18 @@ function installBrokerPlugins({ data, config }) {
   const pluginsDir = join(data, "plugins");
   const targets = ids.map((id) => join(pluginsDir, id));
   const missing = targets.filter((target) => !existsSync(join(target, "plugin.py")) || !existsSync(join(target, "opentrader-plugin.json")));
+  // A plugin already copied keeps running its old code; a version bump replaces it at setup.
+  const stale = staleBrokerPlugins(ids, pluginsDir, all);
   // The links share one environment, so `venvUsable` probes it once even for the nine targets.
   const venvsBroken = targets.some((target) => !venvUsable(join(target, ".venv")));
-  if (missing.length === 0 && !venvsBroken) {
+  if (missing.length === 0 && stale.length === 0 && !venvsBroken) {
     log("broker plugins already installed; skipping");
     return;
   }
   const venv = sharedVenv(pluginsDir);
   for (const id of ids) {
     const target = join(pluginsDir, id);
-    if (missing.includes(target)) {
+    if (missing.includes(target) || stale.includes(id)) {
       copyPluginDir(BROKER_SOURCE, target, new Set([...PLUGIN_SKIP, "build.py", "manifests.py"]));
       writeFileSync(join(target, "opentrader-plugin.json"), `${JSON.stringify(manifestFor(id, all), null, 2)}\n`);
     }

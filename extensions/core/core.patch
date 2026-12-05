@@ -241,6 +241,22 @@ index e3f994b..3d826cd 100644
              plugins::plugin_new_token,
              plugins::plugin_remove,
              plugins::plugin_folder_candidates,
+@@ -218,9 +231,15 @@ pub fn run() {
+                 if let Some(handle) = window.app_handle().try_state::<data::types::WsHandle>() {
+                     let tx = handle.tx.clone();
+                     tauri::async_runtime::spawn(async move {
+                         let _ = tx.send(data::types::SubscribeMsg::DropOwner { owner }).await;
+                     });
+                 }
++                // A hidden helper (Analyze's off-screen renderer) must not keep the app
++                // alive after the user's last window: quit now, so the exit cleanup also
++                // stops the plugin and Pi programs.
++                if window_session::last_user_window_closed(window.app_handle(), window.label()) {
++                    window.app_handle().exit(0);
++                }
+             }
+         })
+         // `ticker-icon://` proxy: the webview asks for an icon by its (token-less)
 @@ -265,6 +277,9 @@ pub fn run() {
              agent::init(app.handle());
              // Settings > Plugins (the Plugin API listens while a plugin is enabled).
@@ -446,6 +462,28 @@ index e5d2abf..9ed3e99 100644
              cmd.args(&args)
                  .current_dir(&dir)
                  .env("OPENTRADER_PLUGIN_ADDR", format!("127.0.0.1:{port}"))
+@@ -362,6 +386,10 @@ fn start_process(app: &AppHandle, m: &Manifest, entry: &str, args: &[String], po
+                 .env("OPENTRADER_PLUGIN_ID", &id)
+                 .env("OPENTRADER_PLUGIN_TOKEN", &token)
+-                .stdin(std::process::Stdio::null())
++                // The app holds this pipe open for as long as the program runs: a plugin
++                // that watches stdin sees EOF and stops when the app dies, even on a crash
++                // or a force-kill, where the exit handler cannot run.
++                .env("OPENTRADER_PLUGIN_PARENT_WATCH", "1")
++                .stdin(std::process::Stdio::piped())
+                 .stdout(std::process::Stdio::piped())
+                 .stderr(std::process::Stdio::piped())
+                 .kill_on_drop(true);
+@@ -376,6 +404,9 @@ fn start_process(app: &AppHandle, m: &Manifest, entry: &str, args: &[String], po
+             let started = std::time::Instant::now();
+             match cmd.spawn() {
+                 Ok(mut child) => {
++                    // Keep the write end here for as long as the program runs: dropping it
++                    // would look like the app exiting to the plugin's parent watchdog.
++                    let _parent_pipe = child.stdin.take();
+                     log(&app, &id, format!("Started {}", exe.display()));
+                     app.state::<Plugins>().running.locked().insert(id.clone());
+                     if let Some(pid) = child.id() {
 @@ -430,6 +454,26 @@ fn start_process(app: &AppHandle, m: &Manifest, entry: &str, args: &[String], po
      });
  }
@@ -584,7 +622,7 @@ diff --git a/src-tauri/src/window_session.rs b/src-tauri/src/window_session.rs
 index 2593bb0..9ab0c2c 100644
 --- a/src-tauri/src/window_session.rs
 +++ b/src-tauri/src/window_session.rs
-@@ -40,6 +40,13 @@ const FILE: &str = "window-session.json";
+@@ -40,6 +40,26 @@ const FILE: &str = "window-session.json";
  const MAIN: &str = "main";
  /// The screener's own window (placement "Separate window", window-bridge.ts).
  const SCREENER_WINDOW: &str = "screener";
@@ -595,6 +633,19 @@ index 2593bb0..9ab0c2c 100644
 +fn ephemeral(label: &str) -> bool {
 +    label == SCREENER_WINDOW || label.starts_with(ANALYSIS_CAPTURE_PREFIX)
 +}
++
++/// Windows that keep the app running. The hidden Analyze renderer is a helper:
++/// losing the user's last window must quit even while it is still showing.
++fn counts_for_exit(label: &str) -> bool {
++    !label.starts_with(ANALYSIS_CAPTURE_PREFIX)
++}
++
++/// True when `closing` is the last window the user opened: any other WebviewWindow
++/// is a hidden helper. `closing` itself may already have left `webview_windows()`.
++pub fn last_user_window_closed(app: &AppHandle, closing: &str) -> bool {
++    app.webview_windows().keys().all(|label| label == closing || !counts_for_exit(label))
++}
++
  /// Minimum overlap (physical px) between a saved window and a monitor for the
  /// saved position to be used.
  const MIN_VISIBLE: i32 = 64;
@@ -641,6 +692,24 @@ index 2593bb0..9ab0c2c 100644
      if let Some(label) = &focus {
          if let Some(win) = app.get_webview_window(label) {
              let _ = win.set_focus();
+@@ -350,4 +373,17 @@ pub async fn open_window(app: AppHandle, state: WindowState) -> Result<(), String
+         schedule_save(&app);
+     }
+     Ok(())
+ }
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn hidden_capture_windows_do_not_keep_the_app_alive() {
++        assert!(!counts_for_exit("analysis-capture-abc123"));
++        for label in ["main", "chart-1", "screener"] {
++            assert!(counts_for_exit(label), "{label}");
++        }
++    }
++}
 diff --git a/src-tauri/tauri.conf.json b/src-tauri/tauri.conf.json
 index 1c530cc..3acc8fa 100644
 --- a/src-tauri/tauri.conf.json

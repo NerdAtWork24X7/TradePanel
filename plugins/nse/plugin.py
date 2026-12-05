@@ -23,7 +23,7 @@ from nse_source import NseSource, PluginError
 
 PLUGIN_ID = "nse"
 API = 2
-VERSION = "1.2.0"
+VERSION = "1.2.1"
 HELLO_TIMEOUT = 12.0
 
 
@@ -278,6 +278,23 @@ def open_socket(addr: str, token: str | None, connection: Path | None) -> tuple[
     return rpc, hello if isinstance(hello, dict) else {}
 
 
+def watch_parent(stop: Callable[[int, Any], None]) -> None:
+    """Stop when the app that started us closes the pipe it holds on our stdin.
+
+    The app keeps the write end open for as long as it runs. EOF therefore means
+    it is gone — a crash, a force-kill, an update relaunch — and no exit handler
+    will reach us. The TCP stream alone is not enough: a program still retrying
+    its first connection would keep running with nobody to connect to.
+    """
+    try:
+        stdin = sys.stdin
+        while stdin is not None and stdin.buffer.read(4096):
+            pass
+    except (AttributeError, OSError, ValueError):
+        pass
+    stop(signal.SIGTERM, None)
+
+
 def serve(connection: Path | None) -> int:
     stopping = threading.Event()
     current: list[Rpc] = []
@@ -289,6 +306,8 @@ def serve(connection: Path | None) -> int:
 
     signal.signal(signal.SIGINT, on_signal)
     signal.signal(signal.SIGTERM, on_signal)
+    if os.environ.get("OPENTRADER_PLUGIN_PARENT_WATCH") == "1":
+        threading.Thread(target=watch_parent, args=(on_signal,), name="nse-parent-watch", daemon=True).start()
 
     warned = False
     while not stopping.is_set():
@@ -310,15 +329,19 @@ def serve(connection: Path | None) -> int:
         current[:] = [rpc]
         plugin = NsePlugin(rpc)
         plugin.start()
+        gone = False
         try:
             rpc.run(plugin.on_request, plugin.on_notification)
         finally:
             plugin.close()
             rpc.close()
             log("[connect] disconnected")
-            if connect_from_env():
-                break  # the app's process is going away; its supervisor restarts it
-            stopping.wait(1.0)
+            # With our own environment the app launched us: it is going away, and its
+            # supervisor restarts us on the next run. (No `break` in `finally`.)
+            gone = connect_from_env() is not None
+        if gone:
+            break
+        stopping.wait(1.0)
     return 0
 
 

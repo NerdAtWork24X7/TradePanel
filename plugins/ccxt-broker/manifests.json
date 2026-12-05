@@ -2,7 +2,7 @@
   "binance": {
     "id": "binance",
     "name": "Binance",
-    "version": "0.1.0",
+    "version": "0.1.1",
     "publisher": "TradePanel",
     "description": "Your Binance account in OpenTrader: spot and USD-M futures balances, positions, orders and trading from the charts.",
     "api": 2,
@@ -82,7 +82,7 @@
   "bybit": {
     "id": "bybit",
     "name": "Bybit",
-    "version": "0.1.0",
+    "version": "0.1.1",
     "publisher": "TradePanel",
     "description": "Your Bybit account in OpenTrader: spot and perpetual balances, positions, orders and trading from the charts.",
     "api": 2,
@@ -162,7 +162,7 @@
   "okx": {
     "id": "okx",
     "name": "OKX",
-    "version": "0.1.0",
+    "version": "0.1.1",
     "publisher": "TradePanel",
     "description": "Your OKX account in OpenTrader: spot and perpetual balances, positions, orders and trading from the charts.",
     "api": 2,
@@ -249,7 +249,7 @@
   "gate": {
     "id": "gate",
     "name": "Gate.io",
-    "version": "0.1.0",
+    "version": "0.1.1",
     "publisher": "TradePanel",
     "description": "Your Gate.io account in OpenTrader: spot and USDT-margined perpetual balances, positions, orders and trading from the charts.",
     "api": 2,
@@ -329,7 +329,7 @@
   "bitget": {
     "id": "bitget",
     "name": "Bitget",
-    "version": "0.1.0",
+    "version": "0.1.1",
     "publisher": "TradePanel",
     "description": "Your Bitget account in OpenTrader: spot and USDT-margined futures balances, positions, orders and trading from the charts.",
     "api": 2,
@@ -416,7 +416,7 @@
   "kucoin": {
     "id": "kucoin",
     "name": "KuCoin",
-    "version": "0.1.0",
+    "version": "0.1.1",
     "publisher": "TradePanel",
     "description": "Your KuCoin account in OpenTrader: spot and futures balances, positions, orders and trading from the charts.",
     "api": 2,
@@ -499,7 +499,7 @@
   "coinbase": {
     "id": "coinbase",
     "name": "Coinbase",
-    "version": "0.1.0",
+    "version": "0.1.1",
     "publisher": "TradePanel",
     "description": "Your Coinbase Advanced Trade account in OpenTrader: spot balances, orders and trading from the charts.",
     "api": 2,
@@ -571,7 +571,7 @@
   "kraken": {
     "id": "kraken",
     "name": "Kraken",
-    "version": "0.1.0",
+    "version": "0.1.1",
     "publisher": "TradePanel",
     "description": "Your Kraken account in OpenTrader: spot balances, orders and trading from the charts.",
     "api": 2,

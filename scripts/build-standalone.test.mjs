@@ -52,3 +52,33 @@ test("the Python keeps its interpreter and loses what no plugin uses", () => {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("the Windows Python layout (Lib/) is pruned the same way", () => {
+  const dir = mkdtempSync(join(tmpdir(), "standalone-python-win-"));
+  try {
+    mkdirSync(join(dir, "Lib", "site-packages"), { recursive: true });
+    mkdirSync(join(dir, "Lib", "test"), { recursive: true });
+    mkdirSync(join(dir, "Lib", "idlelib"), { recursive: true });
+    mkdirSync(join(dir, "Lib", "ensurepip"), { recursive: true });
+    mkdirSync(join(dir, "include"), { recursive: true });
+    mkdirSync(join(dir, "Doc"), { recursive: true });
+    mkdirSync(join(dir, "tcl"), { recursive: true });
+    writeFileSync(join(dir, "python.exe"), "interpreter");
+    writeFileSync(join(dir, "Lib", "site-packages", "ccxt.py"), "ccxt");
+    writeFileSync(join(dir, "Lib", "site-packages", "pip.py"), "pip");
+
+    prunePython(dir);
+
+    assert.ok(existsSync(join(dir, "python.exe")), "the interpreter stays");
+    assert.ok(existsSync(join(dir, "Lib", "site-packages", "ccxt.py")), "the packages stay");
+    assert.ok(!existsSync(join(dir, "Lib", "site-packages", "pip.py")), "pip goes");
+    assert.ok(!existsSync(join(dir, "Lib", "test")), "the tests go");
+    assert.ok(!existsSync(join(dir, "Lib", "idlelib")), "IDLE goes");
+    assert.ok(!existsSync(join(dir, "Lib", "ensurepip")), "ensurepip goes");
+    assert.ok(!existsSync(join(dir, "include")), "the headers go");
+    assert.ok(!existsSync(join(dir, "Doc")), "the manuals go");
+    assert.ok(!existsSync(join(dir, "tcl")), "Tcl/Tk goes");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

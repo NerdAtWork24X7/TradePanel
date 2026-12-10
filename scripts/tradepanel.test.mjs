@@ -142,11 +142,11 @@ test("a venv is only reused when it really can import ccxt", () => {
     const venv = join(dir, "venv");
     mkdirSync(join(venv, "bin"), { recursive: true });
     writeFileSync(join(venv, "bin", "python"), "#!/bin/sh\n");
-    assert.equal(canImportCcxt(venv, () => ({ status: 0, stdout: "4.5.92\n" })), true);
-    assert.equal(canImportCcxt(venv, () => ({ status: 0, stdout: "" })), false);
-    assert.equal(canImportCcxt(venv, () => ({ status: 1, stdout: "" })), false);
-    assert.equal(canImportCcxt(join(dir, "absent"), () => ({ status: 0, stdout: "4.5.92\n" })), false);
-    assert.match(venvPython(venv), /[\\/]bin[\\/]python$/);
+    assert.equal(canImportCcxt(venv, () => ({ status: 0, stdout: "4.5.92\n" }), "linux"), true);
+    assert.equal(canImportCcxt(venv, () => ({ status: 0, stdout: "" }), "linux"), false);
+    assert.equal(canImportCcxt(venv, () => ({ status: 1, stdout: "" }), "linux"), false);
+    assert.equal(canImportCcxt(join(dir, "absent"), () => ({ status: 0, stdout: "4.5.92\n" }), "linux"), false);
+    assert.match(venvPython(venv, "linux"), /[\\/]bin[\\/]python$/);
     assert.match(venvPython(venv, "win32"), /Scripts[\\/]python\.exe$/);
   } finally {
     rmSync(dir, { recursive: true, force: true });

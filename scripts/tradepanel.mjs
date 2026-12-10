@@ -630,17 +630,21 @@ function buildEnvironment() {
     fail("Rust is not installed (cargo was not found).", "Install Rust stable from https://rustup.rs, reopen the terminal and run this again.");
   }
 
-  const opensslEnv = ensureOpenSslDev();
-  if (opensslEnv) Object.assign(process.env, opensslEnv);
-  else if (!hasOpenSslDev()) {
-    fail(
-      "the OpenSSL development headers were not found, and the Rust build cannot link native TLS without them.",
-      [
-        "Debian/Ubuntu: sudo apt install libssl-dev",
-        "macOS: brew install openssl@3",
-        "Other systems: install the OpenSSL development package, or set OPENSSL_DIR to an OpenSSL installation.",
-      ].join("\ntradepanel: "),
-    );
+  // OpenSSL is only linked on Linux: native-tls uses SChannel on Windows and SecureTransport on macOS, so
+  // openssl-sys is in the Linux dependency graph only (`cargo tree -i openssl-sys --target <triple>`).
+  // Requiring it elsewhere blocks Windows/macOS launches for a library the build never links.
+  if (process.platform === "linux") {
+    const opensslEnv = ensureOpenSslDev();
+    if (opensslEnv) Object.assign(process.env, opensslEnv);
+    else if (!hasOpenSslDev()) {
+      fail(
+        "the OpenSSL development headers were not found, and the Rust build cannot link native TLS without them.",
+        [
+          "Debian/Ubuntu: sudo apt install libssl-dev",
+          "Other systems: install the OpenSSL development package, or set OPENSSL_DIR to an OpenSSL installation.",
+        ].join("\ntradepanel: "),
+      );
+    }
   }
 
   if (webkitHeaders()) {
@@ -765,6 +769,12 @@ async function ensureNodeArchive(target) {
 function extractArchive(archivePath, destination) {
   mkdirSync(destination, { recursive: true });
   if (archivePath.endsWith(".zip") && !WIN) run("unzip", ["-q", "-o", archivePath, "-d", destination]);
+  // Windows ships bsdtar in System32, which reads .zip; a GNU tar earlier on PATH cannot, and mistakes a
+  // drive-letter path for a remote host ("Cannot connect to E:"). Name the System32 tar explicitly.
+  else if (WIN) {
+    const systemTar = join(process.env.SystemRoot ?? "C:\\Windows", "System32", "tar.exe");
+    run(existsSync(systemTar) ? systemTar : "tar", ["-xf", archivePath, "-C", destination]);
+  }
   else run("tar", ["-xf", archivePath, "-C", destination]);
 }
 function npmSource(staging, base) {

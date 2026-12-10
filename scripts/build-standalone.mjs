@@ -73,6 +73,7 @@ const DEFAULT_OUT = join(ROOT, "dist-standalone");
 const PRODUCT = "TradePanel";
 const WIN = process.platform === "win32";
 const NPM = WIN ? "npm.cmd" : "npm";
+const PYTHON_CMD = WIN ? "python" : "python3"; // python3 is an empty Store stub on Windows
 const PYTHON_VERSION = "3.12";
 
 // These mirror tradepanel.mjs: the bundled runtime must match what the app validates at startup.
@@ -234,6 +235,14 @@ function output(command, args, options_ = {}) {
 }
 const has = (command, args = ["--version"]) => spawnSync(command, args, { stdio: "ignore", shell: WIN }).status === 0;
 
+// Windows ships bsdtar in System32: it reads and writes .zip. A GNU tar earlier on PATH cannot do .zip
+// and mistakes a drive-letter path for a remote host, so name the System32 tar explicitly there.
+function systemTar() {
+  if (!WIN) return "tar";
+  const candidate = join(process.env.SystemRoot ?? "C:\\Windows", "System32", "tar.exe");
+  return existsSync(candidate) ? candidate : "tar";
+}
+
 /** A folder's size, with symlinks counted as the link and not as their target. */
 function sizeOf(path) {
   let total = 0;
@@ -261,6 +270,9 @@ function ensureCargoPath() {
  * workspace uses tmp/linux-env.sh when it is there.
  */
 function applyBuildEnvironment(ids) {
+  // WebKitGTK headers are a dependency of building on a Linux host. A Windows/macOS host needs none
+  // of this, even when a Linux target is among the requested ids (cross builds are skipped later).
+  if (hostPlatform() !== "linux") return;
   if (!ids.some((id) => targetSpec(id).os === "linux")) return;
   const headers = () => !has("pkg-config") || (!has("pkg-config", ["--exists", "webkit2gtk-4.1"]) && !has("pkg-config", ["--exists", "webkit2gtk-4.0"]));
   let envFile = process.env.TRADEPANEL_ENV;
@@ -305,12 +317,8 @@ function checkToolchain(ids) {
   if (options.plugins && !has("uv")) {
     fail("uv was not found; the build needs it for the bundled Python.", "Install uv: https://docs.astral.sh/uv/getting-started/installation/");
   }
-  if (options.ai) {
-    for (const id of ids) {
-      if (!has("unzip") && targetSpec(id).archive === "zip" && !has("python3") && !WIN) {
-        fail(`unzip is needed to stage the Windows AI runtime for ${id}.`, "Install unzip, or build with --no-ai.");
-      }
-    }
+  if (options.ai && !WIN && ids.some((id) => targetSpec(id).archive === "zip") && !has("unzip") && !has(PYTHON_CMD)) {
+    fail("unzip is needed to stage the Windows AI runtime.", "Install unzip, or build with --no-ai.");
   }
   if (!existsSync(join(ROOT, "lightweight-charts-drawing", "src", "core"))) {
     fail("the drawing core is missing: lightweight-charts-drawing/ must sit next to opentrader/.", "Clone https://github.com/deepentropy/lightweight-charts-drawing into the repository root.");
@@ -384,11 +392,10 @@ async function download(url, destination) {
 }
 function extractArchive(archivePath, destination) {
   mkdirSync(destination, { recursive: true });
-  if (archivePath.endsWith(".zip")) {
-    if (WIN || has("unzip")) run(WIN ? "powershell" : "unzip", WIN
-      ? ["-NoProfile", "-Command", `Expand-Archive -Force -Path '${archivePath}' -DestinationPath '${destination}'`]
-      : ["-q", "-o", archivePath, "-d", destination]);
-    else run("python3", ["-m", "zipfile", "-e", archivePath, destination]);
+  if (WIN) run(systemTar(), ["-xf", archivePath, "-C", destination]);
+  else if (archivePath.endsWith(".zip")) {
+    if (has("unzip")) run("unzip", ["-q", "-o", archivePath, "-d", destination]);
+    else run(PYTHON_CMD, ["-m", "zipfile", "-e", archivePath, destination]);
   } else run("tar", ["-xf", archivePath, "-C", destination]);
 }
 function removeMaps(directory) {
@@ -513,18 +520,22 @@ const PLUGIN_SKIP = new Set([".venv", "__pycache__", "tests", "dist", ".pytest_c
 /** The parts of Python no plugin uses: headers, manuals, IDLE, Tcl/Tk and pip. */
 export function prunePython(python) {
   const remove = [
-    "include", "share", join("lib", "pkgconfig"), join("lib", "tcl9.0"), join("lib", "tk9.0"),
+    "include", "share", "Doc", "tcl", join("lib", "pkgconfig"), join("lib", "tcl9.0"), join("lib", "tk9.0"),
     join("lib", "libtcl9.0.so"), join("lib", "libtk9.0.so"), join("lib", "thread3.0.4"), join("lib", "itcl4.3.5"),
   ];
   for (const name of remove) rmSync(join(python, name), { recursive: true, force: true });
-  const lib = join(python, "lib");
-  if (!existsSync(lib)) return;
-  for (const entry of readdirSync(lib)) {
-    if (!/^python3\.\d+$/.test(entry)) continue;
-    for (const part of ["test", "idlelib", "tkinter", "tclib", "lib2to3", "ensurepip", "pydoc_data"]) {
-      rmSync(join(lib, entry, part), { recursive: true, force: true });
-    }
-    const site = join(lib, entry, "site-packages");
+
+  // The stdlib tree, whose unused parts go too: lib/python3.12 on Unix, Lib/ on Windows
+  // (the layout uv installs), which may itself hold a python3.12 folder.
+  const stdlibDirs = (root) => {
+    if (!existsSync(root)) return [];
+    const found = readdirSync(root).filter((entry) => /^python3\.\d+$/.test(entry) && statSync(join(root, entry)).isDirectory());
+    return found.length ? found.map((entry) => join(root, entry)) : [root];
+  };
+  const parts = ["test", "idlelib", "tkinter", "tclib", "lib2to3", "ensurepip", "pydoc_data"];
+  for (const stdlib of [...stdlibDirs(join(python, "lib")), ...stdlibDirs(join(python, "Lib"))]) {
+    for (const part of parts) rmSync(join(stdlib, part), { recursive: true, force: true });
+    const site = join(stdlib, "site-packages");
     if (!existsSync(site)) continue;
     for (const item of readdirSync(site)) {
       if (/^pip/.test(item)) rmSync(join(site, item), { recursive: true, force: true });
@@ -645,13 +656,14 @@ function archiveFolder(folder, id) {
   const name = basename(folder);
   if (targetSpec(id).os === "win32") {
     const zip = `${folder}.zip`;
-    if (has("zip")) run("zip", ["-q", "-r", zip, name], { cwd: options.out });
-    else if (has("python3")) run("python3", ["-m", "zipfile", "-c", zip, name], { cwd: options.out });
-    else return warn(`${zip} was not written (zip or python3 is missing).`);
-    say(`the archive is ${zip}`);
+    if (WIN) run(systemTar(), ["-a", "-c", "-f", zip, "-C", options.out, name]);
+    else if (has("zip")) run("zip", ["-q", "-r", zip, name], { cwd: options.out });
+    else if (has(PYTHON_CMD)) run(PYTHON_CMD, ["-m", "zipfile", "-c", zip, name], { cwd: options.out });
+    else return warn(`${zip} was not written (no zip tool found).`);
+    say(`the archive is ${zip} (${megabytes(statSync(zip).size)})`);
   } else {
     const tarball = `${folder}.tar.gz`;
-    run("tar", ["-czf", tarball, "-C", options.out, name]);
+    run(systemTar(), ["-czf", tarball, "-C", options.out, name]);
     say(`the archive is ${tarball} (${megabytes(statSync(tarball).size)})`);
   }
 }
@@ -742,11 +754,13 @@ function assemble(id) {
   writeReadme(folder, id);
   collectInstallers(id);
 
-  // A stable path to the newest build. Windows needs privileges for symlinks, so it is optional.
+  // A stable path to the newest build. A junction needs no privilege on Windows, where a
+  // plain symlink does; its target must be absolute there.
   const link = join(options.out, `current-${id}`);
   rmSync(link, { recursive: true, force: true });
   try {
-    symlinkSync(name, link);
+    if (WIN) symlinkSync(folder, link, "junction");
+    else symlinkSync(name, link);
   } catch (error) {
     warn(`could not create ${link}: ${error.message}`);
   }

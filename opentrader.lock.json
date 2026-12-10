@@ -2,52 +2,52 @@
   "upstream": "https://github.com/deepentropy/opentrader.git",
   "ref": "v0.4.25",
   "commit": "7fd236145ceb08db4ec728b262eda13ce3a947fe",
-  "updatedAt": "2026-12-05T12:50:28.280Z",
+  "updatedAt": "2026-12-10T15:07:29.703Z",
   "extensions": [
     {
       "id": "branding",
       "version": "1.0.0",
-      "sha256": "c096124d4128437e17bdf110c6ef74f45abb0c7b0a792ae452e73ffcd856fc4c"
+      "sha256": "31a4b5c0069e0eae659447b474db3ea0876bb2dee2891ea95ee8ee365ffcaf49"
     },
     {
       "id": "core",
       "version": "1.0.0",
-      "sha256": "d904e030e7165a8b146aaa33afd004f17435c929ee09cf6c1f811de68b6bc7b9"
+      "sha256": "111366f824c664ba1b8111f2cc2fa456ebce6066db81982600781010fddf3355"
     },
     {
       "id": "chart",
       "version": "1.0.0",
-      "sha256": "9a661ff52ec481a1371bdf27bdf8e0c630ec4b5a53e34fa1b5698c028b7ff03c"
+      "sha256": "567617ec9c67f5d7a0c50631844ae306674eaa8518336f24e7a9fd3d48778ae8"
     },
     {
       "id": "paper",
       "version": "1.0.0",
-      "sha256": "3be34f2c5312c91283f1e45bf690a14d9bd1a43261363516f44bdb3ce008a895"
+      "sha256": "7c5de329390be9dcce9e0e06419375facf46b61d2caf7be89167f2402854905c"
     },
     {
       "id": "venues",
       "version": "1.1.0",
-      "sha256": "1dee12a55366bc7c00f5d4479eae308a5e1de0e9a342321627626d4cc082ee68"
+      "sha256": "354c88402135d280adf17ae894e27cecbbf80f0521dded1bff00f600ca86c4fb"
     },
     {
       "id": "nse",
       "version": "1.1.0",
-      "sha256": "6fa4fc65c42202b49310d36f0e0110917949a5fcac28e7cc6c6d8148bd358287"
+      "sha256": "081c6ad77f13a604dace1be00b6321e5c3987de97d4a17e446b8eae26ada2bee"
     },
     {
       "id": "plan",
       "version": "1.0.0",
-      "sha256": "65154acad5d10196b75460e858cfe65b4e5829d2c2a1717eed8948c2019c9a8f"
+      "sha256": "df7f601ba5838608989d834f9cfd5dc11af028e9045cd9adeb5f765eca0a742c"
     },
     {
       "id": "analyst",
       "version": "1.0.0",
-      "sha256": "cbd337fc3b62ff5ecc7ee96836dd9f8044f7d9f33d697b697e3011265f5e36ad"
+      "sha256": "abfb79d5c05daaf03fa06ac38dcf5227a12291013af9a5cf8650d45fb7d6d67d"
     },
     {
       "id": "trading",
       "version": "1.0.0",
-      "sha256": "09d5e192cc51d0096beffa11d0d0e0ba904c4b91a0be9ddba6b34bc57a51fb7b"
+      "sha256": "81df86ee04ff552b492d7f4cfb9c9f715d6581a73452af68a2400452e03f2a90"
     }
   ]
 }
